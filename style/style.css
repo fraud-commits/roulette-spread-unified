@@ -37,10 +37,13 @@ button, select, summary, input { accent-color: var(--lfs-green); }
 .switch input:checked + .slider:before { transform: translateX(17px); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--lfs-neon); outline-offset: 3px; }
 
-.settings { min-height: 58px; padding: 10px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--lfs-border); background: var(--lfs-card-bg); font-size: 13px; }
-.settings label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.settings { min-height: 58px; padding: 10px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--lfs-border); background: var(--lfs-card-bg); font-size: 13px; }
+.settings label { display: flex; align-items: center; gap: 6px; margin: 0; }
 .settings select, .report-helper-content select { min-height: 34px; border: 1px solid var(--lfs-border); border-radius: 8px; color: var(--lfs-text); background-color: #fff; }
-.settings select { width: auto; min-width: 138px; }
+.settings select { width: auto; min-width: 0; }
+#wheelSelect { width: 126px; }
+#currencySelect { width: 96px; }
+#wheelMetricSelect { width: 128px; }
 .refresh-button { margin-left: auto; min-height: 34px; padding: 6px 12px; border: 1px solid var(--lfs-border); border-radius: 8px; color: var(--lfs-green); background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
 .refresh-button:hover { border-color: var(--lfs-green); background: var(--lfs-mint); }
 .refresh-button:disabled { opacity: .65; cursor: wait; }
