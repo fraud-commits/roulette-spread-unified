@@ -19,7 +19,7 @@
    ============================================================ */
 
 const CONFIG = {
-   version: "2.6.75",
+   version: "2.6.76",
    worksheetName: "work",
 
    /* Значения по умолчанию, меняются переключателями на дашборде */
@@ -221,6 +221,13 @@ function formatAmount(a) {
    return a <= 1 ? a.toFixed(2) : a.toFixed(0);
 }
 
+function formatWagerAmount(value) {
+   return new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+   }).format(Number(value) || 0);
+}
+
 /* ------------------------------------------------------------
    СОСТОЯНИЕ (переключатели)
    ------------------------------------------------------------ */
@@ -229,6 +236,7 @@ const state = {
     currency: CONFIG.currency,
     showWinner: CONFIG.showWinner,
     showChipValues: true,
+    wheelMetric: "COUNT",
    tableauReady: false
 };
 
@@ -942,6 +950,8 @@ function render(sumdata) {
     // last displayed chip value for each position and paint each position once.
      const chipAmounts = new Map();
      const positionCounts = new Map();
+     const straightUpAmounts = new Map();
+     const straightUpCounts = new Map();
      const reportRounds = new Map();
     for (let i = 0; i < worksheetData.length; i++) {
       const row = worksheetData[i];
@@ -953,6 +963,14 @@ function render(sumdata) {
       const amount = parseDisplayedAmount(amountCell);
 
        positionCounts.set(pos, (positionCounts.get(pos) || 0) + 1);
+
+       if (pos.startsWith("STRAIGHT_UP_")) {
+          const number = pos.slice(12);
+          straightUpCounts.set(number, (straightUpCounts.get(number) || 0) + 1);
+          if (Number.isFinite(amount)) {
+             straightUpAmounts.set(number, (straightUpAmounts.get(number) || 0) + amount);
+          }
+       }
 
        /* Повторные ставки увеличивают общий вес позиции. Рисуем одну
           фишку после обхода, но показываем сумму всех ставок на позиции. */
@@ -977,12 +995,19 @@ function render(sumdata) {
        }
     }
 
-      positionCounts.forEach((count, pos) => {
-         betNumbers(pos).forEach(n => {
-            const idx = order.indexOf(n);
-            if (idx !== -1) data[idx] += count;
+      if (state.wheelMetric === "WAGER") {
+         straightUpAmounts.forEach((amount, number) => {
+            const idx = order.indexOf(number);
+            if (idx !== -1) data[idx] += amount;
          });
-      });
+      } else {
+         positionCounts.forEach((count, pos) => {
+            betNumbers(pos).forEach(n => {
+               const idx = order.indexOf(n);
+               if (idx !== -1) data[idx] += count;
+            });
+         });
+      }
 
       layoutHoverCounts = new Map();
       layoutHoverTargets = [];
@@ -1022,7 +1047,7 @@ function render(sumdata) {
         totalPositions: Array.from(positionCounts.values()).reduce((sum, count) => sum + count, 0)
      };
 
-     drawRadar(order, data, state.showWinner ? lastWinner : null);
+     drawRadar(order, data, state.showWinner ? lastWinner : null, straightUpCounts);
 }
 
 /* Переключатель колеса удерживается пользователем? */
@@ -1110,13 +1135,14 @@ function parseRoundDate(value) {
 function makeTitle(worksheetData, RoundID, RoundTime, layoutMode) {
    const roundIds = new Set(worksheetData.map(row => getCellText(row[RoundID])).filter(Boolean));
    const isLayout = layoutMode === undefined ? $(".container").hasClass("hide") : layoutMode;
+   const metricSuffix = !isLayout && state.wheelMetric === "WAGER" ? " by Wager Amount" : "";
 
    // A selected round must take priority over the date label. The old tool
    // displayed the selected Round Id directly; checking dates first caused
    // the unified version to show only 26.10.2026.
    if (roundIds.size === 1) {
       const roundId = Array.from(roundIds)[0];
-      return isLayout ? "Round: " + roundId + " Bet Spread" : "Round: " + roundId + " Straight-Up Bet Spread";
+      return isLayout ? "Round: " + roundId + " Bet Spread" : "Round: " + roundId + " Straight-Up Bet Spread" + metricSuffix;
    }
 
    const dates = worksheetData
@@ -1130,12 +1156,12 @@ function makeTitle(worksheetData, RoundID, RoundTime, layoutMode) {
       const dateLabel = minDate === maxDate ? minDate : `${minDate} – ${maxDate}`;
       return isLayout
          ? `${dateLabel} All Bet Layout Spread`
-         : `${dateLabel} Straight-Up Bet${minDate === maxDate ? "" : " Wheel"} Spread`;
+         : `${dateLabel} Straight-Up Bet${minDate === maxDate ? "" : " Wheel"} Spread${metricSuffix}`;
    }
 
-   if (roundIds.size > 1) return isLayout ? "All Bets — Roulette Layout" : "All Straight-Up Bets";
+   if (roundIds.size > 1) return isLayout ? "All Bets — Roulette Layout" : "All Straight-Up Bets" + metricSuffix;
    const roundId = getCellText(worksheetData[0][RoundID]);
-   return isLayout ? "Game Round: " + roundId + " Layout Spread" : "Game Round: " + roundId + " Straight-Up Bet Spread";
+   return isLayout ? "Game Round: " + roundId + " Layout Spread" : "Game Round: " + roundId + " Straight-Up Bet Spread" + metricSuffix;
 }
 
 /* ------------------------------------------------------------
@@ -1251,7 +1277,7 @@ function drawWheelWinnerOutline(labels, winnerLabel) {
    context.restore();
 }
 
-function drawRadar(labels, data, winnerLabel = null) {
+function drawRadar(labels, data, winnerLabel = null, wagerCounts = null) {
    $("#myChart").remove();
    $(".wheel-winner-crown").remove();
    $("#wheelWinnerOutline").remove();
@@ -1307,8 +1333,16 @@ function drawRadar(labels, data, winnerLabel = null) {
                 callbacks: {
                    title: items => items.length ? "Number: " + labels[items[0].dataIndex] : "",
                    label: item => {
-                      const count = Number(item.raw) || 0;
-                      return "Placed: " + count + (count === 1 ? " time" : " times");
+                      const value = Number(item.raw) || 0;
+                      if (state.wheelMetric === "WAGER") {
+                         const count = wagerCounts?.get(labels[item.dataIndex]) || 0;
+                         const currencyLabel = state.currency === "NATIVE" ? "Native" : "EUR";
+                         return [
+                            "Wager amount: " + formatWagerAmount(value) + " " + currencyLabel,
+                            "Straight-Up bets: " + count
+                         ];
+                      }
+                      return "Placed: " + value + (value === 1 ? " time" : " times");
                    }
                 }
              }
